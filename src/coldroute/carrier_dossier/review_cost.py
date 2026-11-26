@@ -13,11 +13,11 @@ class DeskProjection:
     idle: int
 
 
-def project_desk(petitions, forecasts, trips, allowances):
+def project_desk(petitions, forecasts, trips, allowances, conflicts=None):
     """Replay review coverage with the same evidence and different staffing."""
     result = []
     for allowance in sorted(set(allowances)):
-        board = fill_slots(petitions, forecasts, trips, allowance)
+        board = fill_slots(petitions, forecasts, trips, allowance, conflicts)
         assigned = [
             record for record in board.orders if record.status == Status.ASSIGNED
         ]

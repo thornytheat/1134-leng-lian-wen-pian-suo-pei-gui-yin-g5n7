@@ -3,10 +3,21 @@ from math import ceil
 from .contracts import DeskOrder, ReviewBoard, Status
 
 
-def label(petition, prediction, trip):
+def label(petition, prediction, trip, conflict=None):
     minutes = ceil(petition.minutes / 15)
     if petition.expiration <= 2:
         issue, priority = "申诉即将失效", 4
+    elif conflict is not None:
+        # 同版冲突：无成立方案、部分达线或有方案给不出概率时转待补证；
+        # 全部成立方案两项均达线才允许进高温偏档，临期顺位在上方优先处理
+        if conflict.all_solutions_pass and not conflict.needs_supplement:
+            issue, priority = "同版冲突各方案均达高温偏线", 2
+        else:
+            issue, priority = "同版冲突待补证", 3
+        score = conflict.conservative_probability
+        return DeskOrder(
+            petition, Status.STANDBY, None, issue, priority, score, minutes
+        )
     elif trip.disputed or prediction.probability is None:
         issue, priority = "复核链路证据", 3
     elif trip.degrees > 1.5 and prediction.probability >= 0.65:
@@ -33,14 +44,20 @@ def rank_all(orders):
     )
 
 
-def fill_slots(petitions, predictions, trips, available):
+def fill_slots(petitions, predictions, trips, available, conflicts=None):
     if not 0 <= available <= 100:
         raise ValueError("复核时段超出 0–100")
     if len({row.waybill for row in petitions}) != len(petitions):
         raise ValueError("索赔运单重复")
     profiles = {row.waybill: row for row in trips}
+    conflicts = conflicts or {}
     queue = rank_all(
-        label(item, predictions[item.waybill], profiles[item.waybill])
+        label(
+            item,
+            predictions[item.waybill],
+            profiles[item.waybill],
+            conflicts.get(item.waybill),
+        )
         for item in petitions
     )
     slots = available

@@ -1,6 +1,6 @@
 from collections import defaultdict
 from datetime import datetime, timezone
-from .contracts import Manifest, Scan, Shipment
+from .contracts import Manifest, Scan, Shipment, window_notices_for
 
 
 def timestamp(text):
@@ -49,24 +49,23 @@ def reconcile(key, scans, invalid=()):
     for scan in scans:
         by_leg[scan.truck_leg].add(scan)
     chosen = []
+    alternatives = []
     flags = set(invalid)
     for index, entries in sorted(by_leg.items()):
         highest = max(scan.revision for scan in entries)
         latest = {scan for scan in entries if scan.revision == highest}
         if len(latest) != 1:
             flags.add(f"第 {index} 段同版冲突")
+            # 同版候选各自成为一个成立方案，原始歧义不在默认交接中选边
+            alternatives.append(tuple(sorted(latest)))
         else:
             chosen.append(next(iter(latest)))
     if chosen and [scan.truck_leg for scan in chosen] != list(
         range(1, len(chosen) + 1)
     ):
         flags.add("接驳编号不连续")
-    for first, second in zip(chosen, chosen[1:]):
-        if first.unloaded_at > second.loaded_at:
-            flags.add("承运时窗重叠")
-        elif first.unloaded_at < second.loaded_at:
-            flags.add("接驳时间缺档")
-    return Shipment(key, tuple(chosen), tuple(sorted(flags)))
+    flags.update(window_notices_for(tuple(chosen)))
+    return Shipment(key, tuple(chosen), tuple(sorted(flags)), tuple(alternatives))
 
 
 def locate_leg(shipment, moment):

@@ -27,6 +27,7 @@ def evidence(manifest):
             "承运（小时）": item.duration_hours,
             "承运公司": carrier_totals(item),
             "异常": item.notices,
+            "同版冲突方案": len(item.solutions()) if item.has_conflict else 0,
         }
         for item in manifest.items
     ]
